@@ -260,10 +260,13 @@ svg .val{fill:var(--ink);font-weight:500}
 .drow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--sunk);border-radius:10px;padding:8px 10px}
 .drow .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
 .drow.p .dot{background:var(--plan)}
-.drow .w{flex:1;min-width:0;font-size:14px}
+.drow .w{flex:1 1 150px;min-width:0;font-size:14px}
 .drow .w b{font-family:var(--f-display);font-weight:700;font-stretch:85%;font-size:16px;margin-right:6px;white-space:nowrap}
 .drow .w span{color:var(--muted);overflow-wrap:anywhere}
 .drow .acts{grid-column:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.drow.due .acts{flex:1 1 100%;padding-left:18px}
+.drow.due .dot{align-self:flex-start;margin-top:7px}
+.drow.due .acts .mini{flex:1 1 60px;min-width:60px}
 .more{border-top:1px dashed var(--line);padding-top:10px}
 .more summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--accent);list-style:none}
 .more summary::-webkit-details-marker{display:none}
@@ -354,7 +357,7 @@ svg .val{fill:var(--ink);font-weight:500}
 
       <div class="sect">
         <h2>Rappels de validation</h2>
-        <p class="rhint" id="n-state">Une notification si une sortie prévue est terminée depuis 30 minutes sans avoir été validée.</p>
+        <p class="rhint" id="n-state">Chaque soir à 20 h, une notification si des heures prévues ce jour-là n'ont pas été validées.</p>
         <div class="rrow"><button type="button" class="secondary" id="n-btn">Activer les rappels</button></div>
       </div>
 

@@ -6,7 +6,7 @@
      Si un fichier ne peut pas être téléchargé (réseau coupé en cours de route), rien n'est modifié.
    - firebase.js (connexion et synchronisation) fait partie de l'appli : il est donc aussi disponible hors ligne.
      Les échanges avec Firebase eux-mêmes passent par le réseau, jamais par le cache.
-   - Rappels : si une sortie prévue est terminée sans être validée, une notification locale est affichée. */
+   - Rappels : à 20 h, si des sorties prévues du jour ne sont pas validées, une notification locale est affichée. */
 const CACHE = "myhours-app";
 const DATA_CACHE = "myhours-data"; // liste des rappels, écrite par l'appli
 const APP_FILES = [
@@ -90,7 +90,7 @@ function checkForUpdate() {
   return checking;
 }
 
-/* ---------- Rappels : sortie prévue terminée mais pas validée ---------- */
+/* ---------- Rappels : à 20 h, sorties prévues pas encore validées ---------- */
 const REM_KEY = abs("./__reminders.json");
 let remChecking = null;
 function checkReminders() {
@@ -109,16 +109,20 @@ async function doCheckReminders() {
   const now = Date.now();
   const due = d.items.filter(it => it.due <= now && !d.notified[it.id]);
   if (!due.length) return;
-  for (const it of due) {
-    await self.registration.showNotification("Sortie à valider", {
-      body: `${it.title} · ${it.when} (${it.hours}) : vous ne l'avez pas encore validée.`,
-      tag: it.id,
-      icon: abs("./icons/icon-192.png"),
-      badge: abs("./icons/icon-192.png"),
-      data: { url: abs("./?valider=1") }
-    });
-    d.notified[it.id] = now;
-  }
+  // Une seule notification qui regroupe toutes les sorties à valider (elle remplace la précédente).
+  const all = d.items.filter(it => it.due <= now);
+  const one = all.length === 1;
+  await self.registration.showNotification(one ? "Heures à valider" : `${all.length} sorties à valider`, {
+    body: one
+      ? `${all[0].title} · ${all[0].when} (${all[0].hours}) : pas encore validée.`
+      : all.slice(0, 4).map(it => `${it.title} · ${it.when} (${it.hours})`).join("\n") + (all.length > 4 ? "\n…" : ""),
+    tag: "myhours-todo",
+    renotify: true,
+    icon: abs("./icons/icon-192.png"),
+    badge: abs("./icons/icon-192.png"),
+    data: { url: abs("./?valider=1") }
+  });
+  for (const it of due) d.notified[it.id] = now;
   await cache.put(REM_KEY, new Response(JSON.stringify(d), { headers: { "Content-Type": "application/json" } }));
 }
 

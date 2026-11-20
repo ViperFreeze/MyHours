@@ -130,6 +130,7 @@ if (typeof document !== "undefined") (function () {
   const nowIso = () => new Date().toISOString();
   const DAY = 864e5;
   const LS = "carnet-benevolat-v1";
+  const REMIND_HOUR = 20; // heure du rappel du soir (et fin des sorties « Heure libre »)
 
   /* Types d'activité : « Prédic » par défaut. */
   const TYPES = ["Prédic", "Étude", "Présentoir"];
@@ -506,7 +507,7 @@ if (typeof document !== "undefined") (function () {
   });
 
   /* ---------- calculs (objectif mensuel) ---------- */
-  const endOf = p => { const s = parseLocal(p.start); if (p.allDay) { s.setDate(s.getDate() + 1); return s; } return new Date(s.getTime() + p.hours * 36e5); };
+  const endOf = p => { const s = parseLocal(p.start); if (p.allDay) { s.setHours(REMIND_HOUR, 0, 0, 0); return s; } return new Date(s.getTime() + p.hours * 36e5); };
   const timeLabel = p => { if (p.allDay) return "Heure libre"; const d = parseLocal(p.start); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   function weekStart(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
   function calc(goal = state.goal) {
@@ -997,7 +998,7 @@ if (typeof document !== "undefined") (function () {
       <div class="acts"><button class="sbtn del" data-act="del-entry" data-confirm="Confirmer">Supprimer</button></div></div>`).join("");
     html += plans.map(p => {
       const ended = endOf(p) <= now;
-      return `<div class="drow p" data-id="${esc(p.id)}"><span class="dot"></span>
+      return `<div class="drow p${ended ? " due" : ""}" data-id="${esc(p.id)}"><span class="dot"></span>
       <div class="w"><b>${dur(p.hours)}</b><span>${esc(p.title)} · ${timeLabel(p)}${ended ? " · à valider" : ""}</span></div>
       <div class="acts">${ended
         ? `<input class="mini num" type="number" min="0.25" max="24" step="0.25" inputmode="decimal" value="${p.hours}" aria-label="Heures faites"><button class="sbtn go" data-act="validate">Valider</button><button class="sbtn" data-act="skip" data-confirm="Confirmer">Pas faite</button>`
@@ -1121,13 +1122,18 @@ if (typeof document !== "undefined") (function () {
     }
   });
 
-  /* ---------- rappels : sortie prévue terminée mais pas validée ----------
+  /* ---------- rappels : à 20 h, sorties du jour pas encore validées ----------
      Pas de serveur, donc pas de vrai « push » distant : les notifications sont locales.
      La liste des rappels est copiée dans le cache, où le service worker peut la lire :
      - appli ouverte ou en arrière-plan : minuterie jusqu'à l'échéance ;
      - appli fermée (Android, appli installée) : vérification périodique en arrière-plan ;
      - dans tous les cas : vérification à chaque ouverture. */
-  const REMIND_AFTER = 30 * 60 * 1000; // délai après la fin prévue de la sortie
+  // Rappel à REMIND_HOUR le jour de la sortie ; si elle finit plus tard, 30 minutes après sa fin.
+  const REMIND_AFTER = 30 * 60 * 1000;
+  const remindAt = p => {
+    const h = parseLocal(p.start); h.setHours(REMIND_HOUR, 0, 0, 0);
+    return Math.max(h.getTime(), p.allDay ? 0 : endOf(p).getTime() + REMIND_AFTER);
+  };
   const REM_CACHE = "myhours-data", REM_KEY = "./__reminders.json";
   const NOTIF_PREF = LS + "-notif";
   const isLocal = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
@@ -1150,8 +1156,8 @@ if (typeof document !== "undefined") (function () {
     }
     btn.hidden = false;
     if (Notification.permission === "denied") { btn.hidden = true; st.textContent = "Notifications bloquées : autorisez-les pour MyHours dans les réglages du téléphone ou du navigateur."; }
-    else if (notifOn()) { st.textContent = "Activés : une notification arrive 30 minutes après une sortie prévue qui n'a pas été validée."; btn.textContent = "Désactiver les rappels"; }
-    else { st.textContent = "Une notification si une sortie prévue est terminée depuis 30 minutes sans avoir été validée."; btn.textContent = "Activer les rappels"; }
+    else if (notifOn()) { st.textContent = "Activés : chaque soir à 20 h, une notification si des heures prévues ce jour-là n'ont pas été validées."; btn.textContent = "Désactiver les rappels"; }
+    else { st.textContent = "Chaque soir à 20 h, une notification si des heures prévues ce jour-là n'ont pas été validées."; btn.textContent = "Activer les rappels"; }
   }
 
   async function syncReminders() {
@@ -1159,7 +1165,7 @@ if (typeof document !== "undefined") (function () {
     const enabled = notifOn();
     const items = state.planned.map(p => {
       const s = parseLocal(p.start);
-      return { id: p.id, title: p.title || DEFAULT_TYPE, due: endOf(p).getTime() + REMIND_AFTER, when: p.allDay ? dfDM.format(s) : `${dfDM.format(s)} à ${timeLabel(p)}`, hours: dur(p.hours) };
+      return { id: p.id, title: p.title || DEFAULT_TYPE, due: remindAt(p), when: p.allDay ? dfDM.format(s) : `${dfDM.format(s)} à ${timeLabel(p)}`, hours: dur(p.hours) };
     });
     try {
       const cache = await caches.open(REM_CACHE);
@@ -1170,7 +1176,8 @@ if (typeof document !== "undefined") (function () {
       await cache.put(REM_KEY, new Response(JSON.stringify({ enabled, items, notified }), { headers: { "Content-Type": "application/json" } }));
       // Sortie validée ou annulée : sa notification encore affichée disparaît.
       const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) (await reg.getNotifications()).forEach(n => { if (n.tag && !items.some(i => i.id === n.tag)) n.close(); });
+      const pending = items.some(i => i.due <= Date.now());
+      if (reg) (await reg.getNotifications()).forEach(n => { if (n.tag === "myhours-todo" ? !pending : n.tag && !items.some(i => i.id === n.tag)) n.close(); });
     } catch (e) {}
     clearTimeout(remTimer);
     if (!enabled) return;

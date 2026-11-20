@@ -103,7 +103,7 @@ La case d'accord est obligatoire : des heures de prédication peuvent révéler 
 
 ## 5. Rappels de validation
 
-Quand une sortie prévue est terminée depuis 30 minutes sans avoir été validée, MyHours envoie une notification. La toucher ouvre l'appli sur les sorties à valider.
+Chaque soir à 20 h, s'il reste des sorties prévues ce jour-là qui ne sont pas validées, MyHours envoie une notification (une seule, qui les regroupe). Si une sortie finit après 20 h, le rappel arrive 30 minutes après sa fin. Les sorties « Heure libre » peuvent être validées dès 20 h. La toucher ouvre l'appli sur les sorties à valider.
 
 Pour les activer : **Réglages → Rappels de validation → Activer les rappels**, puis acceptez les notifications. À faire sur chaque appareil.
 
